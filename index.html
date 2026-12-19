@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TXT Lens — DNS record inspector</title>
+<meta name="description" content="A small browser tool for inspecting public DNS TXT records, built for domain verification and email setup checks.">
+<style>
+:root{color-scheme:dark;--bg:#0b0f14;--panel:#111821;--panel2:#17212d;--text:#e8eef5;--muted:#9fb0c3;--line:#243244;--accent:#69d2ff;--accent2:#a6f0c6;--danger:#ff8c8c;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(1100px 600px at 10% -10%,#172738 0,transparent 55%),var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:960px;margin:0 auto;padding:72px 20px 56px}
+.eyebrow{font:600 12px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--accent2)}
+h1{font-size:clamp(2.1rem,5vw,3.6rem);line-height:1.05;letter-spacing:-.04em;margin:.5rem 0 1rem;max-width:760px}
+.lede{color:var(--muted);font-size:1.08rem;max-width:680px;margin:0 0 2rem}
+.card{background:linear-gradient(180deg,var(--panel),#0e151d);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 24px 80px #0008}
+form{display:flex;gap:10px;flex-wrap:wrap}
+label{position:absolute;left:-9999px}
+input,select,button{font:inherit;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:11px 13px}
+input{flex:1 1 280px;min-width:0}select{flex:0 1 110px}button{cursor:pointer;font-weight:650;background:var(--accent);color:#07131b;border-color:transparent}
+button:hover{filter:brightness(1.08)}button:disabled{opacity:.6;cursor:wait}
+.hint{color:var(--muted);font-size:.88rem;margin:12px 0 0}.status{min-height:26px;margin:18px 0 0;font-size:.9rem;color:var(--muted)}
+.status.bad{color:var(--danger)}
+.records{display:grid;gap:10px;margin-top:16px}.record{background:#0a1118;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font:13px/1.55 var(--mono);word-break:break-word;white-space:pre-wrap}
+.record small{display:block;color:var(--muted);font:11px/1.4 system-ui;margin-bottom:4px;text-transform:uppercase;letter-spacing:.08em}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:28px}
+.note{background:#0d151e;border:1px solid var(--line);border-radius:14px;padding:16px}.note h2{font-size:1rem;margin:0 0 6px}.note p{margin:0;color:var(--muted);font-size:.93rem}
+footer{border-top:1px solid var(--line);margin-top:52px;padding-top:20px;color:var(--muted);font-size:.9rem;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+a{color:var(--accent)}a:hover{color:var(--accent2)}
+</style>
+</head>
+<body>
+<main>
+<p class="eyebrow">Open source utility</p>
+<h1>Inspect DNS TXT records without leaving your browser.</h1>
+<p class="lede">TXT Lens queries public DNS-over-HTTPS resolvers and presents TXT records in a readable form. Useful for checking SPF, DKIM, domain-verification tokens, and ownership records.</p>
+<section class="card" aria-label="DNS lookup">
+<form id="lookup">
+<label for="domain">Domain name</label>
+<input id="domain" name="domain" placeholder="example.com" autocomplete="off" spellcheck="false" required>
+<label for="type">Record type</label>
+<select id="type" name="type"><option value="TXT">TXT</option><option value="CNAME">CNAME</option><option value="NS">NS</option><option value="A">A</option><option value="AAAA">AAAA</option></select>
+<button id="run" type="submit">Look up</button>
+</form>
+<p class="hint">Queries are sent directly from your browser to Cloudflare and Google DNS-over-HTTPS endpoints. No server receives your input.</p>
+<p class="status" id="status" role="status" aria-live="polite"></p>
+<div class="records" id="records"></div>
+</section>
+<div class="grid">
+<article class="note"><h2>Domain verification</h2><p>Compare the exact verification token you were given with the TXT answer. Some providers wrap long values in quoted chunks; TXT Lens joins adjacent strings so the value is easier to compare.</p></article>
+<article class="note"><h2>Email authentication</h2><p>Inspect SPF policies, DKIM selectors, and DMARC setup. Try domains such as <code>google.com</code> or <code>github.com</code> to see real records.</p></article>
+<article class="note"><h2>Transparent and local</h2><p>The whole tool is static HTML and JavaScript. View the source, fork it, or run it from your own GitHub Pages account.</p></article>
+</div>
+<footer><span>TXT Lens — a small developer utility.</span><span><a href="https://github.com/bronlebron11-eng/bronlebron11-eng.github.io">Source on GitHub</a> · <a href="mailto:essait40@gmail.com">Contact</a></span></footer>
+</main>
+<script>
+const form=document.getElementById('lookup'),domainInput=document.getElementById('domain'),typeInput=document.getElementById('type'),statusEl=document.getElementById('status'),recordsEl=document.getElementById('records'),run=document.getElementById('run');
+function decodeTxt(chunks){return chunks.map(chunk=>String(chunk).replace(/^"|"$/g,'').replace(/\\"/g,'"').replace(/\\\\/g,'\\')).join('')}
+function render(records){recordsEl.replaceChildren();if(!records.length){const div=document.createElement('div');div.className='record';div.textContent='No records returned.';recordsEl.append(div);return}for(const r of records){const el=document.createElement('div');el.className='record';const label=document.createElement('small');label.textContent=`${r.name} · ${r.type} · TTL ${r.TTL}`;const value=document.createElement('div');value.textContent=r.type==='TXT'&&Array.isArray(r.data)?decodeTxt(r.data):String(r.data);el.append(label,value);recordsEl.append(el)}}
+async function lookup(domain,type){const endpoints=[`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(domain)}&type=${type}`,`https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=${type}`];let lastError;for(const url of endpoints){try{const res=await fetch(url,{headers:{Accept:'application/dns-json'}});if(!res.ok)throw new Error(`HTTP ${res.status}`);const data=await res.json();if(data.Status!==0)throw new Error(data.Status===3?'NXDOMAIN — domain not found':`DNS status ${data.Status}`);return {answers:data.Answer||[],authority:data.Authority||[]}}catch(error){lastError=error}}throw lastError||new Error('Lookup failed')}
+form.addEventListener('submit',async event=>{event.preventDefault();const domain=domainInput.value.trim().replace(/^https?:\/\//i,'').replace(/\/.*$/,'');if(!domain)return;recordsEl.replaceChildren();statusEl.className='status';statusEl.textContent='Querying DNS…';run.disabled=true;try{const result=await lookup(domain,typeInput.value);const records=[...result.answers,...result.authority].filter(r=>r.type===typeInput.value);render(records);statusEl.textContent=records.length?`${records.length} record${records.length>1?'s':''} found for ${domain}.`:`No ${typeInput.value} records found for ${domain}.`}catch(error){statusEl.className='status bad';statusEl.textContent=error.message||'Lookup failed.'}finally{run.disabled=false}});
+domainInput.value=new URLSearchParams(location.search).get('domain')||'';
+if(domainInput.value){form.requestSubmit()}
+</script>
+</body>
+</html>
